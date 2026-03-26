@@ -1,0 +1,64 @@
+# Define los servicios (contenedores) del entorno local MySQL
+services:
+  # Servicio de base de datos MySQL
+  myDB:
+    # Imagen oficial de MySQL (version fija para mantener consistencia)
+    image: mysql:${MYSQL_VERSION:-8.0}
+    # Reinicia automaticamente el contenedor si se detiene
+    restart: always
+    # Mapea puerto host:contenedor -> 3306 local hacia 3306 de MySQL
+    ports:
+      - '${MYSQL_PORT:-3306}:3306'
+    # Variables de entorno iniciales para credenciales y DB por defecto
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-root}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-mysql}
+    # Verifica salud real de MySQL antes de aceptar dependencias
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -p$$MYSQL_ROOT_PASSWORD --silent']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # Persistencia con volumen nombrado de Docker (mas estable en Windows)
+    volumes:
+      - mysql_data:/var/lib/mysql
+    # Conecta el servicio a la red interna compartida
+    networks:
+      - course_net
+
+  # Servicio web de administracion para MySQL (phpMyAdmin)
+  phpMyAdmin:
+    # Imagen oficial de phpMyAdmin
+    image: phpmyadmin:${PHPMYADMIN_VERSION:-latest}
+    # Reinicio automatico ante caidas/reinicio de Docker
+    restart: always
+    # Espera a que MySQL este saludable antes de arrancar phpMyAdmin
+    depends_on:
+      myDB:
+        condition: service_healthy
+    # Mapea puerto host:contenedor -> 8081 local hacia 80 de phpMyAdmin
+    ports:
+      - '${PHPMYADMIN_PORT:-8081}:80'
+    # Variables para que phpMyAdmin se conecte a MySQL automaticamente
+    environment:
+      - PMA_HOST=myDB
+      - PMA_PORT=3306
+      - PMA_ARBITRARY=0
+    # Persistencia de sesiones con volumen nombrado
+    volumes:
+      - phpmyadmin_data:/sessions
+    # Conecta phpMyAdmin a la misma red que MySQL para que se vean entre si
+    networks:
+      - course_net
+
+# Redes Docker del proyecto
+networks:
+  # Red tipo bridge para comunicacion interna entre contenedores
+  course_net:
+    driver: bridge
+
+# Volumenes nombrados administrados por Docker
+volumes:
+  mysql_data:
+  phpmyadmin_data:
